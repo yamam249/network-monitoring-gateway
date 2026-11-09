@@ -1,29 +1,31 @@
 package com.networkmonitoring.common.model;
 
-import java.math.BigDecimal;
-
 public record MetricData(
-        String name,
-        BigDecimal value,
-        String unit
+        double cpuUsage,
+        double memoryUsage,
+        long bytesReceived,
+        long bytesSent
 ) {
 
     public MetricData {
-        if (name == null || name.isBlank()) {
+
+        if (!Double.isFinite(cpuUsage) ||
+                cpuUsage < 0 || cpuUsage > 100) {
             throw new IllegalArgumentException(
-                    "Metric name must not be empty"
+                    "CPU usage must be between 0 and 100"
             );
         }
 
-        if (value == null) {
+        if (!Double.isFinite(memoryUsage) ||
+                memoryUsage < 0 || memoryUsage > 100) {
             throw new IllegalArgumentException(
-                    "Metric value must not be null"
+                    "Memory usage must be between 0 and 100"
             );
         }
 
-        if (unit == null || unit.isBlank()) {
+        if (bytesReceived < 0 || bytesSent < 0) {
             throw new IllegalArgumentException(
-                    "Metric unit must not be empty"
+                    "Network byte counts cannot be negative"
             );
         }
     }
