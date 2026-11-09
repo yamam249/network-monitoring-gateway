@@ -1,4 +1,4 @@
-package com.networkmonitoring.simulator;
+ package com.networkmonitoring.simulator;
 
 import com.networkmonitoring.common.model.DeviceInfo;
 
@@ -52,10 +52,10 @@ public class DeviceSimulator {
 
         for (int i = 1; i <= deviceCount; i++) {
             String deviceId = String.format(Locale.ROOT, "NODE-%03d", i);
-            DeviceInfo info = new DeviceInfo(
-                    deviceTypes[(i - 1) % deviceTypes.length],
-                    locations[(i - 1) % locations.length]
-            );
+            String deviceName = deviceId + " - "
+                    + deviceTypes[(i - 1) % deviceTypes.length]
+                    + " (" + locations[(i - 1) % locations.length] + ")";
+            DeviceInfo info = new DeviceInfo(deviceName);
             DeviceConnection connection = new DeviceConnection(
                     deviceId,
                     host,
@@ -110,7 +110,7 @@ public class DeviceSimulator {
             connection.close();
         }
     }
-    public static void main(String[] args) {
+ public static void main(String[] args) {
         String host = args.length >= 1 ? args[0] : DEFAULT_HOST;
         int port = args.length >= 2 ? Integer.parseInt(args[1]) : DEFAULT_PORT;
         int deviceCount = args.length >= 3 ? Integer.parseInt(args[2]) : DEFAULT_DEVICE_COUNT;

@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -110,41 +109,39 @@ public class DeviceConnection implements AutoCloseable {
     }
 
     public void sendMetricsAndAlerts() throws IOException {
-        List<MetricData> metrics = metricsGenerator.generateMetrics();
-        for (MetricData metric : metrics) {
-            JsonNode payload = payloadMapper.toPayload(MessageType.METRIC, metric);
-            Message metricMsg = new Message(
-                    UUID.randomUUID().toString(),
-                    null,
-                    MessageType.METRIC,
-                    deviceId,
-                    Instant.now().toEpochMilli(),
-                    payload
-            );
-            sendMessage(metricMsg);
-        }
+        MetricData metrics = metricsGenerator.generateMetrics();
+        JsonNode metricPayload = payloadMapper.toPayload(MessageType.METRIC, metrics);
+        Message metricMsg = new Message(
+                UUID.randomUUID().toString(),
+                null,
+                MessageType.METRIC,
+                deviceId,
+                Instant.now().toEpochMilli(),
+                metricPayload
+        );
+        sendMessage(metricMsg);
 
         List<AlertData> alerts = metricsGenerator.generateAlerts(metrics);
         for (AlertData alert : alerts) {
-            JsonNode payload = payloadMapper.toPayload(MessageType.ALERT, alert);
+            JsonNode alertPayload = payloadMapper.toPayload(MessageType.ALERT, alert);
             Message alertMsg = new Message(
                     UUID.randomUUID().toString(),
                     null,
                     MessageType.ALERT,
                     deviceId,
                     Instant.now().toEpochMilli(),
-                    payload
+                    alertPayload
             );
             sendMessage(alertMsg);
         }
     }
 
-    private void sendAck(String correlationId, String status, String details) throws IOException {
-        AcknowledgementData ackData = new AcknowledgementData(status, details);
+    private void sendAck(String commandId, String status) throws IOException {
+        AcknowledgementData ackData = new AcknowledgementData(commandId, status);
         JsonNode payload = payloadMapper.toPayload(MessageType.ACK, ackData);
         Message ackMsg = new Message(
                 UUID.randomUUID().toString(),
-                correlationId,
+                commandId,
                 MessageType.ACK,
                 deviceId,
                 Instant.now().toEpochMilli(),
@@ -200,10 +197,9 @@ public class DeviceConnection implements AutoCloseable {
             try {
                 while (running.get()) {
                     int bytesRead = inputStream.read(buffer);
-
-        if (bytesRead == -1) {
+                    if (bytesRead == -1) {
                         break;
-                    }
+                      }
                     List<byte[]> frames = frameDecoder.decode(buffer, 0, bytesRead);
                     for (byte[] frame : frames) {
                         Message incoming = jsonDecoder.decode(frame);
@@ -245,7 +241,10 @@ public class DeviceConnection implements AutoCloseable {
                         message.payload(),
                         CommandData.class
                 );
-                handleCommand(message.messageId(), commandData);
+                String targetCommandId = (commandData.commandId() != null && !commandData.commandId().isBlank())
+                        ? commandData.commandId()
+                        : message.messageId();
+                handleCommand(targetCommandId, commandData);
             }
             case ERROR -> System.err.println("[" + deviceId + "] Gateway error: " + message.payload());
             default -> {
@@ -254,27 +253,20 @@ public class DeviceConnection implements AutoCloseable {
         }
     }
 
-    private void handleCommand(String commandMessageId, CommandData commandData) throws IOException {
-        String commandName = commandData.name();
+    private void handleCommand(String commandId, CommandData commandData) throws IOException {
+        String commandName = commandData.command();
         switch (commandName) {
-            case "GET_STATUS" -> sendAck(
-                    commandMessageId,
-                    "SUCCESS",
-                    "Device " + deviceId + " is RUNNING (heartbeatIntervalMs=" + heartbeatIntervalMs + ")"
-            );
+            case "GET_STATUS" -> {
+                System.out.println("[" + deviceId + "] Status: RUNNING (heartbeatIntervalMs="
+                        + heartbeatIntervalMs + ", commandId=" + commandId + ")");
+                sendAck(commandId, "SUCCESS");
+            }
             case "RESTART_SIMULATION" -> {
                 frameDecoder.reset();
-                sendAck(
-                        commandMessageId,
-                        "SUCCESS",
-                        "Simulation state reset for device " + deviceId
-                );
+                System.out.println("[" + deviceId + "] Simulation state reset (commandId=" + commandId + ")");
+                sendAck(commandId, "SUCCESS");
             }
-            default -> sendAck(
-                    commandMessageId,
-                    "UNSUPPORTED",
-                    "Unsupported command: " + commandName
-            );
+            default -> sendAck(commandId, "UNSUPPORTED");
         }
     }
 
@@ -307,8 +299,8 @@ public class DeviceConnection implements AutoCloseable {
                 stopAndCleanup();
             }
         }, DEFAULT_METRIC_INTERVAL_MS, DEFAULT_METRIC_INTERVAL_MS, TimeUnit.MILLISECONDS);
-    }
-    private synchronized void restartPeriodicTasks() {
+    }  
+private synchronized void restartPeriodicTasks() {
         if (running.get()) {
             startPeriodicTasks();
         }
