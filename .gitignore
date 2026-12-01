@@ -1,0 +1,25 @@
+# Maven
+target/
+*/target/
+
+# Java
+*.class
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
