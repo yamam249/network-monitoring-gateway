@@ -1,3 +1,4 @@
+
 package com.networkmonitoring.common.model;
 
 public record RegistrationAckData(
@@ -6,15 +7,16 @@ public record RegistrationAckData(
 ) {
 
     public RegistrationAckData {
+
         if (status == null || status.isBlank()) {
             throw new IllegalArgumentException(
                     "Registration status must not be empty"
             );
         }
 
-        if (heartbeatIntervalMs < 0) {
+        if (heartbeatIntervalMs <= 0) {
             throw new IllegalArgumentException(
-                    "Heartbeat interval cannot be negative"
+                    "Heartbeat interval must be positive"
             );
         }
     }
