@@ -1,0 +1,131 @@
+package com.networkmonitoring.virtualthreads.connection;
+
+import com.networkmonitoring.common.message.Message;
+import com.networkmonitoring.common.protocol.JsonMessageEncoder;
+import com.networkmonitoring.common.framing.LengthFieldFrameEncoder;
+
+import com.networkmonitoring.core.connection.DeviceConnection;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+import java.net.Socket;
+
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class VirtualDeviceConnection
+        implements DeviceConnection {
+
+    private final String connectionId;
+
+    private final Socket socket;
+
+    private final InputStream inputStream;
+    private final OutputStream outputStream;
+
+    private final JsonMessageEncoder jsonEncoder;
+    private final LengthFieldFrameEncoder frameEncoder;
+
+    private final Object writeLock = new Object();
+
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    public VirtualDeviceConnection(Socket socket) throws IOException {
+
+        this.socket = Objects.requireNonNull(socket);
+
+        this.connectionId = UUID.randomUUID().toString();
+
+        this.socket.setTcpNoDelay(true);
+        this.socket.setKeepAlive(true);
+
+        this.inputStream = socket.getInputStream();
+        this.outputStream = socket.getOutputStream();
+
+        this.jsonEncoder = new JsonMessageEncoder();
+        this.frameEncoder = new LengthFieldFrameEncoder();
+    }
+
+    @Override
+    public String connectionId() {
+        return connectionId;
+    }
+
+    @Override
+    public String remoteAddress() {
+
+        return String.valueOf(
+                socket.getRemoteSocketAddress()
+        );
+    }
+
+    @Override
+    public boolean isOpen() {
+
+        return !closed.get()
+                && socket.isConnected()
+                && !socket.isClosed()
+                && !socket.isInputShutdown()
+                && !socket.isOutputShutdown();
+    }
+
+    /**
+     * Provides the blocking input stream to the client task.
+     */
+    public InputStream inputStream() {
+        return inputStream;
+    }
+
+    /**
+     * Converts a Message into framed JSON and sends it.
+     *
+     * The lock prevents concurrent messages from interleaving
+     * their frame bytes.
+     */
+    @Override
+    public void send(
+            Message message,
+            Runnable onSent
+    ) throws IOException {
+
+        Objects.requireNonNull(message, "Message must not be null");
+        Objects.requireNonNull(onSent, "Send callback must not be null");
+
+        byte[] jsonBytes = jsonEncoder.encode(message);
+
+        byte[] frame = frameEncoder.encode(jsonBytes);
+
+        synchronized (writeLock) {
+
+            if (!isOpen()) {
+                throw new IOException(
+                        "Cannot send through a closed connection"
+                );
+            }
+
+            outputStream.write(frame);
+
+            outputStream.flush();
+
+            // The complete frame has been written successfully.
+            onSent.run();
+        }
+    }
+
+    /**
+     * Closes the underlying socket exactly once.
+     */
+    @Override
+    public void close() throws IOException {
+
+        synchronized (writeLock) {
+
+            if (closed.compareAndSet(false, true)) {
+                socket.close();
+            }
+        }
+    }
+}
