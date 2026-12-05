@@ -25,8 +25,7 @@ public final class GatewayNioMain {
                 port,
                 DEFAULT_HEARTBEAT_INTERVAL,
                 DEFAULT_HEARTBEAT_TIMEOUT,
-                DEFAULT_COMMAND_TIMEOUT
-        );
+                DEFAULT_COMMAND_TIMEOUT);
 
         DeviceRegistry registry = new DeviceRegistry();
         GatewayStats stats = new GatewayStats();
@@ -36,6 +35,14 @@ public final class GatewayNioMain {
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
 
         server.start();
-        System.out.println("Gateway NIO started on port " + port);
+
+        System.out.println(
+                "Gateway NIO started on port " + port);
+
+        // Start the management console on a separate platform thread.
+        Thread.ofPlatform()
+                .name("nio-gateway-management")
+                .daemon(true)
+                .start(new GatewayManagementConsole(server));
     }
 }
